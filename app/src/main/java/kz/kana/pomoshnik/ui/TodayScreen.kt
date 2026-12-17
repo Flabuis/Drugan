@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 @Composable
-fun TodayScreen(vm: AppViewModel, onOpenExpenses: () -> Unit) {
+fun TodayScreen(vm: AppViewModel, onOpenExpenses: () -> Unit, onOpenReminders: () -> Unit) {
     val today = LocalDate.now()
     val todayEntries = vm.entries.filter { it.date == today }
 
@@ -104,12 +104,48 @@ fun TodayScreen(vm: AppViewModel, onOpenExpenses: () -> Unit) {
             }
         }
 
-        // Заглушки следующих этапов
+        // Ближайшие напоминалки
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SoonCard("Погода", "Этап 3", Modifier.weight(1f))
-                SoonCard("Напоминалки", "Этап 2", Modifier.weight(1f))
+            val next = vm.upcoming(3)
+            Surface(
+                onClick = onOpenReminders,
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Ближайшее", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (next.isEmpty()) {
+                        Text(
+                            "Ничего не запланировано",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        next.forEach { r ->
+                            Row {
+                                Text(
+                                    r.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    dayTitle(r.date).let { d -> if (d == "Сегодня") "" else "$d, " } +
+                                        r.dateTime.toLocalTime().toString().take(5),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
             }
+        }
+
+        // Заглушка следующего этапа
+        item {
+            SoonCard("Погода", "Этап 3", Modifier.fillMaxWidth())
         }
 
         if (todayEntries.isNotEmpty()) {

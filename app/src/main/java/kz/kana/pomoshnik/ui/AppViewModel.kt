@@ -5,13 +5,21 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.AndroidViewModel
 import kz.kana.pomoshnik.calc.Calc
 import kz.kana.pomoshnik.data.Entry
+import kz.kana.pomoshnik.data.Reminder
+import kz.kana.pomoshnik.data.ReminderStore
 import kz.kana.pomoshnik.data.Repository
+import kz.kana.pomoshnik.data.toMillis
+import kz.kana.pomoshnik.reminders.Notifier
+import kz.kana.pomoshnik.reminders.Parsed
+import kz.kana.pomoshnik.reminders.Scheduler
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private val repo = Repository(app)
+
+    // ---------- Траты ----------
 
     /** Новые сверху. */
     val entries = mutableStateListOf<Entry>().apply {
@@ -47,5 +55,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun totalThisMonth(): Double {
         val start = LocalDate.now().withDayOfMonth(1)
         return entries.filter { !it.date.isBefore(start) }.sumOf { it.amount }
+    }
+
+    // ---------- Напоминалки ----------
+
+    val reminders = mutableStateListOf<Reminder>()
+
+    init {
+        Notifier.ensureChannel(app)
+        Scheduler.rescheduleAll(app)
+        reloadReminders()
+    }
+
+    /** Уведомления могли поменять файл (кнопка "Готово"), поэтому перечитываем. */
+    fun reloadReminders() {
+        val fresh = ReminderStore.load(app).sortedBy { it.at }
+        reminders.clear()
+        reminders.addAll(fresh)
+    }
+
+    private fun saveReminders() {
+        ReminderStore.save(app, reminders.toList())
+    }
+
+    fun addReminder(p: Parsed, advanceMin: Int) {
+        val r = Reminder(
+            id = System.currentTimeMillis(),
+            text = p.text,
+            at = p.at.toMillis(),
+            repeat = p.repeat,
+            advanceMin = advanceMin,
+        )
+        reminders.add(r)
+        reminders.sortBy { it.at }
+        saveReminders()
+        Scheduler.schedule(app, r)
+    }
+
+    fun toggleDone(r: Reminder) {
+        val i = reminders.indexOfFirst { it.id == r.id }
+        if (i < 0) return
+        val updated = r.copy(done = !r.done)
+        reminders[i] = updated
+        saveReminders()
+        if (updated.done) {
+            Scheduler.cancel(app, r.id)
+            Notifier.cancel(app, r.id)
+        } else Scheduler.schedule(app, updated)
+    }
+
+    fun deleteReminder(r: Reminder) {
+        reminders.removeAll { it.id == r.id }
+        saveReminders()
+        Scheduler.cancel(app, r.id)
+        Notifier.cancel(app, r.id)
+    }
+
+    fun restoreReminder(r: Reminder) {
+        reminders.add(r)
+        reminders.sortBy { it.at }
+        saveReminders()
+        Scheduler.schedule(app, r)
+    }
+
+    fun upcoming(limit: Int): List<Reminder> {
+        val now = System.currentTimeMillis()
+        return reminders.filter { !it.done && it.at > now }.take(limit)
     }
 }

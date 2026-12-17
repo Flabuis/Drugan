@@ -12,13 +12,19 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+          gradle-version: "9.6.0"
+      - name: Tests
+        run: gradle testDebugUnitTest --stacktrace
+      - name: Build APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleDebug --stacktrace
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "Drugan-${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Pomoshnik-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Drugan-apk
+          path: Drugan-*.apk

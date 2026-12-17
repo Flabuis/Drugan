@@ -1,9 +1,14 @@
 package kz.kana.pomoshnik
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,10 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kz.kana.pomoshnik.ui.AppViewModel
 import kz.kana.pomoshnik.ui.ExpensesScreen
 import kz.kana.pomoshnik.ui.PomoshnikTheme
+import kz.kana.pomoshnik.ui.RemindersScreen
 import kz.kana.pomoshnik.ui.TodayScreen
 
 class MainActivity : ComponentActivity() {
@@ -49,6 +58,20 @@ class MainActivity : ComponentActivity() {
                 val vm: AppViewModel = viewModel()
                 var tab by rememberSaveable { mutableIntStateOf(0) }
                 val snackbar = remember { SnackbarHostState() }
+
+                val permLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (!granted) {
+                        // без разрешения уведомления не придут
+                    }
+                }
+                val askNotifications = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
 
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbar) },
@@ -65,6 +88,12 @@ class MainActivity : ComponentActivity() {
                                 onClick = { tab = 1 },
                                 icon = { Icon(Icons.AutoMirrored.Filled.List, null) },
                                 label = { Text("Траты") },
+                            )
+                            NavigationBarItem(
+                                selected = tab == 2,
+                                onClick = { tab = 2 },
+                                icon = { Icon(Icons.Filled.Notifications, null) },
+                                label = { Text("Напоминалки") },
                             )
                         }
                     },
@@ -87,13 +116,20 @@ class MainActivity : ComponentActivity() {
                             label = "tabs",
                         ) { t ->
                             when (t) {
-                                0 -> TodayScreen(vm, onOpenExpenses = { tab = 1 })
-                                else -> ExpensesScreen(vm, snackbar)
+                                0 -> TodayScreen(vm, onOpenExpenses = { tab = 1 }, onOpenReminders = { tab = 2 })
+                                1 -> ExpensesScreen(vm, snackbar)
+                                else -> RemindersScreen(vm, snackbar, onNeedPermission = askNotifications)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // кнопка "Готово" в уведомлении могла поменять список
+        ViewModelProvider(this)[AppViewModel::class.java].reloadReminders()
     }
 }
