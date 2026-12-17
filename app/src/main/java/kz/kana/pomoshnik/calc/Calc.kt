@@ -9,43 +9,72 @@ import kotlin.math.roundToLong
  */
 object Calc {
 
-    private const val ALLOWED = "0123456789.,+-*/×÷() "
     private const val OPS = "+-*/×÷"
+
+    private val numRe = Regex("\\d+(?:[.,]\\d+)?")
+    private val acceptedRe = Regex("=\\s*(-?\\d+(?:[.,]\\d+)?)")
+
+    /**
+     * Превращает запись в выражение. Слова — просто подписи, числа подряд складываются:
+     * "такси 500, компы 1000" -> 500+1000, "обед 500+300" -> 500+300.
+     * Уже вставленное "=800" заменяет всё, что было до него.
+     */
+    fun toExpression(text: String): Pair<String, Int>? {
+        var s = text
+        acceptedRe.findAll(s).lastOrNull()?.let { m ->
+            s = m.groupValues[1] + " " + s.substring(m.range.last + 1)
+        }
+        val out = StringBuilder()
+        var numbers = 0
+        var lastOperand = false // последним был число или ')'
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            val num = if (c.isDigit()) numRe.matchAt(s, i) else null
+            when {
+                num != null -> {
+                    if (lastOperand) out.append('+')
+                    out.append(num.value.replace(',', '.'))
+                    numbers++
+                    lastOperand = true
+                    i += num.value.length
+                    continue
+                }
+                c == '(' -> {
+                    if (lastOperand) out.append('+')
+                    out.append(c); lastOperand = false
+                }
+                c == ')' -> { out.append(c); lastOperand = true }
+                c in OPS -> {
+                    // минус внутри слова ("кофе-брейк") не считаем
+                    val prevLetter = i > 0 && s[i - 1].isLetter()
+                    val nextLetter = i + 1 < s.length && s[i + 1].isLetter()
+                    if (!(prevLetter && nextLetter)) {
+                        if (out.isEmpty() && c != '-') { /* пропускаем мусорный оператор в начале */ }
+                        else { out.append(c); lastOperand = false }
+                    }
+                }
+            }
+            i++
+        }
+        if (numbers == 0) return null
+        return out.toString() to numbers
+    }
 
     /** Результат для серой подсказки или null, если подсказывать нечего. */
     fun ghostFor(text: String): Double? {
         if (text.isEmpty()) return null
         val last = text.last()
         if (!(last.isDigit() || last == ')')) return null
-        val expr = trailingExpression(text) ?: return null
+        val (expr, count) = toExpression(text) ?: return null
+        if (count < 2) return null
         return evaluate(expr)
     }
 
-    /** Достаёт выражение из конца текста, если в нём минимум два числа и оператор. */
-    fun trailingExpression(text: String): String? {
-        val line = text.substringAfterLast('\n')
-        var i = line.length
-        while (i > 0 && line[i - 1] in ALLOWED) i--
-        var expr = line.substring(i).trim()
-        // убираем мусорные операторы в начале, кроме минуса и скобки
-        while (expr.isNotEmpty() && expr.first() in "+*/×÷") expr = expr.drop(1).trim()
-        if (expr.isEmpty()) return null
-        val numbers = Regex("\\d+(?:[.,]\\d+)?").findAll(expr).count()
-        val hasOp = expr.drop(1).any { it in OPS }
-        if (numbers < 2 || !hasOp) return null
-        return expr
-    }
-
-    /** Сумма для записи: последний "=N", иначе выражение в конце, иначе последнее число. */
+    /** Сумма для записи: всё, что посчитал калькулятор, иначе 0. */
     fun amountOf(text: String): Double {
-        Regex("=\\s*(-?\\d+(?:[.,]\\d+)?)").findAll(text).lastOrNull()?.let {
-            return it.groupValues[1].replace(',', '.').toDouble()
-        }
-        trailingExpression(text)?.let { expr -> evaluate(expr)?.let { return it } }
-        Regex("\\d+(?:[.,]\\d+)?").findAll(text).lastOrNull()?.let {
-            return it.value.replace(',', '.').toDouble()
-        }
-        return 0.0
+        val (expr, _) = toExpression(text) ?: return 0.0
+        return evaluate(expr) ?: numRe.findAll(text).lastOrNull()?.value?.replace(',', '.')?.toDouble() ?: 0.0
     }
 
     fun evaluate(expr: String): Double? = try {

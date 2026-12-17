@@ -40,5 +40,13 @@ class ParserTest {
         assertEquals(800.0, Calc.amountOf("обед 500+300 =800 "), 0.001)
         assertEquals(1000.0, Calc.amountOf("такси 1000"), 0.001)
         assertEquals("1 234 567", Calc.format(1234567.0))
+        // слова — подписи, числа складываются
+        assertEquals(1500.0, Calc.amountOf("Такси 500, компы 1000"), 0.001)
+        assertEquals(1500.0, Calc.ghostFor("Такси 500, компы 1000")!!, 0.001)
+        assertEquals(3000.0, Calc.amountOf("Такси 500 компы 1000 1000+500"), 0.001)
+        assertEquals(1300.0, Calc.amountOf("обед 500*2 чай 300"), 0.001)
+        // после вставленного "=800" дальше считается от 800
+        assertEquals(1000.0, Calc.ghostFor("обед 500+300 =800 такси 200")!!, 0.001)
+        assertEquals(150.0, Calc.amountOf("кофе-брейк 150"), 0.001)
     }
 }

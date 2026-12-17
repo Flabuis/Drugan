@@ -220,42 +220,20 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeReminder(r: Reminder, vm: AppViewModel, snackbar: SnackbarHostState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) {
-                vm.deleteReminder(r)
-                scope.launch {
-                    val res = snackbar.showSnackbar(
-                        "Удалено: ${r.text}",
-                        actionLabel = "Вернуть",
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (res == SnackbarResult.ActionPerformed) vm.restoreReminder(r)
-                }
-                true
-            } else false
-        },
-    )
-    SwipeToDismissBox(
-        state = state,
-        modifier = modifier,
-        backgroundContent = {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(Icons.Filled.Delete, "Удалить", tint = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        },
-    ) {
+    SwipeDelete(modifier = modifier, onDelete = {
+        vm.deleteReminder(r)
+        scope.launch {
+            val res = snackbar.showSnackbar(
+                "Удалено: ${r.text}",
+                actionLabel = "Вернуть",
+                duration = SnackbarDuration.Short,
+            )
+            if (res == SnackbarResult.ActionPerformed) vm.restoreReminder(r)
+        }
+    }) {
         ReminderRow(r, onToggle = { vm.toggleDone(r) })
     }
 }
