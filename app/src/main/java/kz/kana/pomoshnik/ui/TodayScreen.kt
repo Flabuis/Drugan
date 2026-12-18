@@ -1,14 +1,26 @@
 package kz.kana.pomoshnik.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,149 +29,403 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kz.kana.pomoshnik.weather.Condition
+import kz.kana.pomoshnik.weather.Weather
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
+private val ru = Locale.forLanguageTag("ru")
+private val hmFmt = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Material "emphasized decelerate" — так в M3 появляются элементы. */
+private val Emphasized = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+fun temp(v: Double): String {
+    val r = v.roundToInt()
+    return if (r < 0) "−${abs(r)}°" else "$r°"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(vm: AppViewModel, onOpenExpenses: () -> Unit, onOpenReminders: () -> Unit) {
-    val today = LocalDate.now()
-    val todayEntries = vm.entries.filter { it.date == today }
-
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = vm.weatherLoading,
+        onRefresh = { vm.refreshWeather(force = true) },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Column(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp)) {
-                Text(
-                    greeting(),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    todayLong(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Appear(0) {
+                    Column(Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp)) {
+                        Text(greeting(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            todayLong(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
+            item { Appear(1) { WeatherCard(vm) } }
+            item { Appear(2) { RemindersCard(vm, onOpenReminders) } }
+            item { Appear(3) { ExpensesCard(vm, onOpenExpenses) } }
         }
+    }
+}
 
-        // Большая карточка — потрачено сегодня
-        item {
-            Surface(
-                onClick = onOpenExpenses,
-                shape = RoundedCornerShape(topStart = 36.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 36.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+/** Плавное появление карточек по очереди. */
+@Composable
+private fun Appear(index: Int, content: @Composable () -> Unit) {
+    val state = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = state,
+        enter = fadeIn(tween(450, delayMillis = index * 70, easing = Emphasized)) +
+            slideInVertically(tween(550, delayMillis = index * 70, easing = Emphasized)) { it / 5 },
+    ) { content() }
+}
+
+/** Карточка чуть проседает при нажатии — пружинисто. */
+@Composable
+private fun PressCard(
+    onClick: () -> Unit,
+    shape: RoundedCornerShape,
+    color: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.965f else 1f,
+        spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "press",
+    )
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = color,
+        interactionSource = source,
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+    ) { content() }
+}
+
+// ------------------------- Погода -------------------------
+
+@Composable
+private fun WeatherCard(vm: AppViewModel) {
+    val w = vm.weather
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(36.dp)
+
+    PressCard(
+        onClick = { expanded = !expanded },
+        shape = shape,
+        color = Color.Transparent,
+    ) {
+        Box(Modifier.clip(shape)) {
+            WeatherSky(
+                condition = w?.condition ?: Condition.CLOUDY,
+                isDay = w?.isDay ?: true,
+                modifier = Modifier.matchParentSize(),
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow))
+                    .padding(22.dp)
             ) {
-                Column(Modifier.padding(24.dp)) {
-                    Text(
-                        "Потрачено сегодня",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                if (w == null) {
+                    Text("Тараз", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(8.dp))
-                    BouncyAmount(
-                        vm.totalFor(today),
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                        big = true,
-                    )
                     Text(
-                        "${todayEntries.size} ${plural(todayEntries.size)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                        if (vm.weatherError) "Нет интернета.\nПотяни экран вниз, чтобы обновить." else "Загружаю погоду…",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
                     )
+                    Spacer(Modifier.height(40.dp))
+                } else {
+                    WeatherContent(w, expanded, vm.weatherError)
                 }
             }
         }
+    }
+}
 
-        // Неделя и месяц
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SmallStat(
-                    "За неделю", vm.totalThisWeek(),
-                    MaterialTheme.colorScheme.secondaryContainer,
-                    MaterialTheme.colorScheme.onSecondaryContainer,
-                    RoundedCornerShape(28.dp),
-                    Modifier.weight(1f),
-                )
-                SmallStat(
-                    "За месяц", vm.totalThisMonth(),
-                    MaterialTheme.colorScheme.tertiaryContainer,
-                    MaterialTheme.colorScheme.onTertiaryContainer,
-                    RoundedCornerShape(topStart = 12.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 12.dp),
-                    Modifier.weight(1f),
-                )
+@Composable
+private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
+    val white = Color.White
+    Text("Тараз", color = white.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+    AnimatedContent(
+        targetState = temp(w.temp),
+        transitionSpec = {
+            (slideInVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) { it / 2 } + fadeIn())
+                .togetherWith(slideOutVertically { -it / 2 } + fadeOut())
+        },
+        label = "temp",
+    ) { t ->
+        Text(t, color = white, fontSize = 76.sp, fontWeight = FontWeight.Light, lineHeight = 80.sp)
+    }
+    Text(w.condition.label, color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+    Text(
+        "Ощущается как ${temp(w.feels)} · ветер ${w.wind.roundToInt()} м/с",
+        color = white.copy(alpha = 0.85f),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+
+    Spacer(Modifier.height(18.dp))
+
+    // Почасовой прогноз
+    val nowHour = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS)
+    val hours = w.hours.filter { !it.time.isBefore(nowHour) }.take(24)
+    Surface(
+        color = Color.White.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(hours) { h ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (h.time == nowHour) "Сейчас" else h.time.format(hmFmt),
+                        color = white.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    MiniWeatherIcon(h.condition, h.isDay)
+                    Spacer(Modifier.height(6.dp))
+                    Text(temp(h.temp), color = white, style = MaterialTheme.typography.titleSmall)
+                }
             }
         }
+    }
 
-        // Ближайшие напоминалки
-        item {
-            val next = vm.upcoming(3)
-            Surface(
-                onClick = onOpenReminders,
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Ближайшее", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (next.isEmpty()) {
+    // Прогноз по дням — раскрывается по нажатию
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow)) + fadeIn(tween(300)),
+        exit = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(tween(150)),
+    ) {
+        val allMin = w.days.minOfOrNull { it.min } ?: 0.0
+        val allMax = w.days.maxOfOrNull { it.max } ?: 1.0
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            w.days.forEach { d ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when (d.date) {
+                            LocalDate.now() -> "Сегодня"
+                            LocalDate.now().plusDays(1) -> "Завтра"
+                            else -> d.date.dayOfWeek.getDisplayName(TextStyle.FULL, ru).replaceFirstChar { it.uppercase() }
+                        },
+                        color = white,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.width(110.dp),
+                    )
+                    MiniWeatherIcon(d.condition, true, 20.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(temp(d.min), color = white.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.width(40.dp))
+                    TempBar(d.min, d.max, allMin, allMax, Modifier.weight(1f))
+                    Text(temp(d.max), color = white, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp).width(40.dp))
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    val updated = Instant.ofEpochMilli(w.fetchedAt).atZone(ZoneId.systemDefault()).toLocalTime().format(hmFmt)
+    Text(
+        (if (offline) "Нет связи · " else "") + "обновлено в $updated · " + if (expanded) "свернуть" else "нажми для прогноза",
+        color = white.copy(alpha = 0.65f),
+        style = MaterialTheme.typography.labelSmall,
+    )
+}
+
+@Composable
+private fun TempBar(min: Double, max: Double, allMin: Double, allMax: Double, modifier: Modifier) {
+    val span = (allMax - allMin).takeIf { it > 0.1 } ?: 1.0
+    val start = ((min - allMin) / span).toFloat()
+    val end = ((max - allMin) / span).toFloat()
+    Box(
+        modifier
+            .height(6.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.18f))
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            if (start > 0f) Spacer(Modifier.weight(start))
+            Box(
+                Modifier
+                    .weight((end - start).coerceAtLeast(0.05f))
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.85f))
+            )
+            if (1f - end > 0f) Spacer(Modifier.weight(1f - end))
+        }
+    }
+}
+
+// ------------------------- Напоминалки -------------------------
+
+@Composable
+private fun RemindersCard(vm: AppViewModel, onOpen: () -> Unit) {
+    val next = vm.upcoming(4)
+    PressCard(
+        onClick = onOpen,
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier
+                .animateContentSize(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Ближайшее",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (next.isNotEmpty()) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
                         Text(
-                            "Ничего не запланировано",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            next.size.toString(),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                         )
-                    } else {
-                        next.forEach { r ->
-                            Row {
-                                Text(
-                                    r.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    dayTitle(r.date).let { d -> if (d == "Сегодня") "" else "$d, " } +
-                                        r.dateTime.toLocalTime().toString().take(5),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                    }
+                }
+            }
+            if (next.isEmpty()) {
+                Text(
+                    "Ничего не запланировано. Нажми, чтобы добавить.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                next.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                r.dateTime.format(hmFmt),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (i == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                r.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                dayTitle(r.date) + if (r.repeat != kz.kana.pomoshnik.data.Repeat.NONE) " · ${r.repeat.label}" else "",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        // Заглушка следующего этапа
-        item {
-            SoonCard("Погода", "Этап 3", Modifier.fillMaxWidth())
+// ------------------------- Траты -------------------------
+
+@Composable
+private fun ExpensesCard(vm: AppViewModel, onOpen: () -> Unit) {
+    PressCard(
+        onClick = onOpen,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 32.dp, bottomEnd = 12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                "Траты",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Сегодня",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+            )
+            BouncyAmount(vm.totalFor(LocalDate.now()), MaterialTheme.colorScheme.onPrimaryContainer, big = true)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MiniStat("За неделю", vm.totalThisWeek(), Modifier.weight(1f))
+                MiniStat("За месяц", vm.totalThisMonth(), Modifier.weight(1f))
+            }
         }
+    }
+}
 
-        if (todayEntries.isNotEmpty()) {
-            item {
-                Text(
-                    "Сегодня записано",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                )
-            }
-            items(todayEntries, key = { it.id }) { entry ->
-                EntryRow(entry, Modifier.animateItem())
-            }
+@Composable
+private fun MiniStat(title: String, value: Double, modifier: Modifier) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BouncyAmount(value, MaterialTheme.colorScheme.onSurface, big = false)
         }
     }
 }
@@ -176,55 +442,10 @@ private fun BouncyAmount(value: Double, color: Color, big: Boolean) {
     ) { v ->
         Text(
             money(v),
-            style = if (big) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall,
+            style = if (big) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = color,
+            maxLines = 1,
         )
-    }
-}
-
-@Composable
-private fun SmallStat(
-    title: String,
-    value: Double,
-    bg: Color,
-    fg: Color,
-    shape: RoundedCornerShape,
-    modifier: Modifier,
-) {
-    Surface(shape = shape, color = bg, modifier = modifier) {
-        Column(Modifier.padding(18.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.8f))
-            Spacer(Modifier.height(4.dp))
-            BouncyAmount(value, fg, big = false)
-        }
-    }
-}
-
-@Composable
-private fun SoonCard(title: String, subtitle: String, modifier: Modifier) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier,
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "скоро · $subtitle",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-private fun plural(n: Int): String {
-    val m10 = n % 10
-    val m100 = n % 100
-    return when {
-        m10 == 1 && m100 != 11 -> "запись"
-        m10 in 2..4 && m100 !in 12..14 -> "записи"
-        else -> "записей"
     }
 }

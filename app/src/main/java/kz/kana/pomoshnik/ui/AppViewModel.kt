@@ -2,7 +2,16 @@ package kz.kana.pomoshnik.ui
 
 import android.app.Application
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kz.kana.pomoshnik.weather.Weather
+import kz.kana.pomoshnik.weather.WeatherRepo
 import kz.kana.pomoshnik.calc.Calc
 import kz.kana.pomoshnik.data.Entry
 import kz.kana.pomoshnik.data.Reminder
@@ -61,7 +70,35 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val reminders = mutableStateListOf<Reminder>()
 
+    // ---------- Погода ----------
+
+    var weather by mutableStateOf<Weather?>(WeatherRepo.cached(app))
+        private set
+    var weatherLoading by mutableStateOf(false)
+        private set
+    var weatherError by mutableStateOf(false)
+        private set
+
+    /** Обновляет погоду, если она старше 30 минут (или принудительно). */
+    fun refreshWeather(force: Boolean) {
+        if (weatherLoading) return
+        val w = weather
+        if (!force && w != null && System.currentTimeMillis() - w.fetchedAt < 30 * 60_000L) return
+        weatherLoading = true
+        viewModelScope.launch {
+            try {
+                weather = withContext(Dispatchers.IO) { WeatherRepo.fetch(app) }
+                weatherError = false
+            } catch (e: Exception) {
+                weatherError = true
+            } finally {
+                weatherLoading = false
+            }
+        }
+    }
+
     init {
+        refreshWeather(force = false)
         Notifier.ensureChannel(app)
         Scheduler.rescheduleAll(app)
         reloadReminders()

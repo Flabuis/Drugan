@@ -130,6 +130,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // кнопка "Готово" в уведомлении могла поменять список
-        ViewModelProvider(this)[AppViewModel::class.java].reloadReminders()
+        val vm = ViewModelProvider(this)[AppViewModel::class.java]
+        vm.reloadReminders()
+        vm.refreshWeather(force = false)
     }
 }
