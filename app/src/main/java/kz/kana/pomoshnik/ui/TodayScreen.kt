@@ -174,12 +174,12 @@ private fun WeatherCard(vm: AppViewModel) {
                     .padding(22.dp)
             ) {
                 if (w == null) {
-                    Text("Тараз", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+                    Text("Тараз", color = sketchInk(true).copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge.hand())
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (vm.weatherError) "Нет интернета.\nПотяни экран вниз, чтобы обновить." else "Загружаю погоду…",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleLarge,
+                        color = sketchInk(true),
+                        style = MaterialTheme.typography.titleLarge.hand(),
                     )
                     Spacer(Modifier.height(40.dp))
                 } else {
@@ -192,8 +192,8 @@ private fun WeatherCard(vm: AppViewModel) {
 
 @Composable
 private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
-    val white = Color.White
-    Text("Тараз", color = white.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+    val white = sketchInk(w.isDay)
+    Text("Тараз", color = white.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge.hand())
     AnimatedContent(
         targetState = temp(w.temp),
         transitionSpec = {
@@ -202,13 +202,13 @@ private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
         },
         label = "temp",
     ) { t ->
-        Text(t, color = white, fontSize = 76.sp, fontWeight = FontWeight.Light, lineHeight = 80.sp)
+        Text(t, color = white, fontSize = 92.sp, fontFamily = Handwritten, fontWeight = FontWeight.SemiBold, lineHeight = 92.sp)
     }
-    Text(w.condition.label, color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+    Text(w.condition.label, color = white, style = MaterialTheme.typography.titleLarge.hand(), fontWeight = FontWeight.Medium)
     Text(
         "Ощущается как ${temp(w.feels)} · ветер ${w.wind.roundToInt()} м/с",
         color = white.copy(alpha = 0.85f),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.hand(),
     )
 
     Spacer(Modifier.height(18.dp))
@@ -217,7 +217,7 @@ private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
     val nowHour = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS)
     val hours = w.hours.filter { !it.time.isBefore(nowHour) }.take(24)
     Surface(
-        color = Color.White.copy(alpha = 0.14f),
+        color = white.copy(alpha = 0.07f),
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -230,12 +230,12 @@ private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
                     Text(
                         if (h.time == nowHour) "Сейчас" else h.time.format(hmFmt),
                         color = white.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.hand(),
                     )
                     Spacer(Modifier.height(6.dp))
-                    MiniWeatherIcon(h.condition, h.isDay)
+                    MiniWeatherIcon(h.condition, h.isDay, ink = white)
                     Spacer(Modifier.height(6.dp))
-                    Text(temp(h.temp), color = white, style = MaterialTheme.typography.titleSmall)
+                    Text(temp(h.temp), color = white, style = MaterialTheme.typography.titleSmall.hand())
                 }
             }
         }
@@ -259,15 +259,15 @@ private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
                             else -> d.date.dayOfWeek.getDisplayName(TextStyle.FULL, ru).replaceFirstChar { it.uppercase() }
                         },
                         color = white,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.hand(),
                         modifier = Modifier.width(110.dp),
                     )
-                    MiniWeatherIcon(d.condition, true, 20.dp)
+                    MiniWeatherIcon(d.condition, true, 22.dp, ink = white)
                     Spacer(Modifier.width(12.dp))
-                    Text(temp(d.min), color = white.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium,
+                    Text(temp(d.min), color = white.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium.hand(),
                         modifier = Modifier.width(40.dp))
-                    TempBar(d.min, d.max, allMin, allMax, Modifier.weight(1f))
-                    Text(temp(d.max), color = white, style = MaterialTheme.typography.bodyMedium,
+                    TempBar(d.min, d.max, allMin, allMax, white, Modifier.weight(1f))
+                    Text(temp(d.max), color = white, style = MaterialTheme.typography.bodyMedium.hand(),
                         modifier = Modifier.padding(start = 8.dp).width(40.dp))
                 }
             }
@@ -279,12 +279,12 @@ private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
     Text(
         (if (offline) "Нет связи · " else "") + "обновлено в $updated · " + if (expanded) "свернуть" else "нажми для прогноза",
         color = white.copy(alpha = 0.65f),
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelSmall.hand(),
     )
 }
 
 @Composable
-private fun TempBar(min: Double, max: Double, allMin: Double, allMax: Double, modifier: Modifier) {
+private fun TempBar(min: Double, max: Double, allMin: Double, allMax: Double, ink: Color, modifier: Modifier) {
     val span = (allMax - allMin).takeIf { it > 0.1 } ?: 1.0
     val start = ((min - allMin) / span).toFloat()
     val end = ((max - allMin) / span).toFloat()
@@ -292,7 +292,7 @@ private fun TempBar(min: Double, max: Double, allMin: Double, allMax: Double, mo
         modifier
             .height(6.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.18f))
+            .background(ink.copy(alpha = 0.12f))
     ) {
         Row(Modifier.fillMaxWidth()) {
             if (start > 0f) Spacer(Modifier.weight(start))
@@ -301,12 +301,18 @@ private fun TempBar(min: Double, max: Double, allMin: Double, allMax: Double, mo
                     .weight((end - start).coerceAtLeast(0.05f))
                     .height(6.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.85f))
+                    .background(PencilBar)
             )
             if (1f - end > 0f) Spacer(Modifier.weight(1f - end))
         }
     }
 }
+
+private val PencilBar = Color(0xFFE8833A).copy(alpha = 0.8f)
+
+/** Тот же стиль, но рукописным шрифтом (он мельче, поэтому чуть крупнее). */
+private fun androidx.compose.ui.text.TextStyle.hand() =
+    copy(fontFamily = Handwritten, fontSize = fontSize * 1.3f, lineHeight = lineHeight * 1.2f)
 
 // ------------------------- Напоминалки -------------------------
 
