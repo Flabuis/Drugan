@@ -268,49 +268,62 @@ private fun Pen.stars(ds: DrawScope, t: Float, seeds: List<FloatArray>) {
     }
 }
 
-/** Пухлое облако: несколько "кочек" сверху и ровное дно. */
+/** Пухлое облако: верх — огибающая нескольких "кочек", без лишних дуг внутри; дно ровное. */
 private fun cloudPoints(cx: Float, cy: Float, w: Float): List<Offset> {
     val h = w * 0.34f
     val bottom = cy + h * 0.5f
     val bumps = listOf(
-        Triple(-0.28f, 0.10f, 0.22f),
-        Triple(-0.02f, -0.18f, 0.30f),
-        Triple(0.26f, 0.02f, 0.22f),
+        Triple(-0.28f, 0.10f, 0.20f),
+        Triple(-0.02f, -0.16f, 0.29f),
+        Triple(0.27f, 0.04f, 0.21f),
     )
+    val left = cx - w * 0.46f
+    val right = cx + w * 0.46f
+    val n = 36
     val pts = ArrayList<Offset>()
-    pts.add(Offset(cx - w * 0.47f, bottom))
-    bumps.forEach { (bx, by, br) ->
-        val ccx = cx + bx * w
-        val ccy = cy + by * w
-        val rr = br * w
-        val n = 10
-        for (k in 0..n) {
-            val a = PI.toFloat() + k / n.toFloat() * PI.toFloat()
-            val p = Offset(ccx + cos(a) * rr, ccy + sin(a) * rr)
-            if (p.y <= bottom) pts.add(p)
+    pts.add(Offset(left, bottom))
+    for (k in 0..n) {
+        val x = left + (right - left) * k / n
+        var top = bottom
+        bumps.forEach { (bx, by, br) ->
+            val ccx = cx + bx * w
+            val ccy = cy + by * w
+            val rr = br * w
+            val dx = x - ccx
+            if (kotlin.math.abs(dx) < rr) {
+                val yy = ccy - kotlin.math.sqrt(rr * rr - dx * dx)
+                if (yy < top) top = yy
+            }
         }
+        pts.add(Offset(x, top))
     }
-    pts.add(Offset(cx + w * 0.47f, bottom))
+    pts.add(Offset(right, bottom))
     return pts
 }
 
-private fun Pen.cloud(ds: DrawScope, cx: Float, cy: Float, w: Float, salt: Int) {
+private fun Pen.cloud(ds: DrawScope, cx: Float, cy: Float, w: Float, salt: Int, alpha: Float = 1f) {
     val pts = cloudPoints(cx, cy, w)
     val shape = smoothPath(pts)
-    ds.drawPath(shape, paper)
-    hatch(ds, shape, ink.copy(alpha = if (day) 0.12f else 0.18f), 6f * dp, salt + 1, angle = 2.4f)
-    stroke(ds, pts, salt, closed = true)
+    ds.drawPath(shape, paper.copy(alpha = alpha))
+    hatch(ds, shape, ink.copy(alpha = (if (day) 0.12f else 0.18f) * alpha), 6f * dp, salt + 1, angle = 2.4f)
+    stroke(ds, pts, salt, ink.copy(alpha = alpha), closed = true)
 }
 
 private fun Pen.clouds(ds: DrawScope, t: Float, count: Int) {
     val w = ds.size.width
+    // облака плывут в правой части карточки, слева место для температуры
+    val bandL = w * 0.42f
+    val bandR = w * 1.05f
     for (i in 0 until count) {
-        val cw = w * (0.38f + 0.08f * (i % 2))
-        val speed = 5f + i * 3f
-        val span = w + cw
-        val x = ((i * 0.41f * span + t * speed) % span) - cw / 2f
-        val y = ds.size.height * (0.16f + 0.11f * i)
-        cloud(ds, x, y, cw, 200 + i * 10)
+        val cw = w * (0.30f + 0.06f * (i % 2))
+        val speed = 4f + i * 2.5f
+        val span = bandR - bandL
+        val x = bandL + ((i * 0.37f * span + t * speed) % span)
+        val y = ds.size.height * (0.10f + 0.09f * i)
+        // у краёв полосы облако плавно появляется и тает
+        val edge = minOf(x - bandL, bandR - x) / (w * 0.12f)
+        val fade = edge.coerceIn(0f, 1f)
+        if (fade > 0.02f) cloud(ds, x, y, cw, 200 + i * 10, fade)
     }
 }
 

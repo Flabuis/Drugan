@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -183,7 +184,7 @@ private fun WeatherCard(vm: AppViewModel) {
                     )
                     Spacer(Modifier.height(40.dp))
                 } else {
-                    WeatherContent(w, expanded, vm.weatherError)
+                    WeatherContent(w, expanded, vm.weatherError, vm.weatherModel, vm::changeWeatherModel)
                 }
             }
         }
@@ -191,7 +192,13 @@ private fun WeatherCard(vm: AppViewModel) {
 }
 
 @Composable
-private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
+private fun WeatherContent(
+    w: Weather,
+    expanded: Boolean,
+    offline: Boolean,
+    model: kz.kana.pomoshnik.weather.WeatherModel,
+    onModel: (kz.kana.pomoshnik.weather.WeatherModel) -> Unit,
+) {
     val white = sketchInk(w.isDay)
     Text("Тараз", color = white.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge.hand())
     AnimatedContent(
@@ -281,6 +288,29 @@ private fun WeatherContent(w: Weather, expanded: Boolean, offline: Boolean) {
         color = white.copy(alpha = 0.65f),
         style = MaterialTheme.typography.labelSmall.hand(),
     )
+    // выбор источника прогноза
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            "источник: ${model.label} ▾",
+            color = white.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.labelMedium.hand(),
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { menu = true }
+                .padding(vertical = 4.dp),
+        )
+        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            kz.kana.pomoshnik.weather.WeatherModel.entries.forEach { m ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(m.label + if (m == model) "  ✓" else "") },
+                    onClick = { menu = false; onModel(m) },
+                )
+            }
+        }
+    }
 }
 
 @Composable

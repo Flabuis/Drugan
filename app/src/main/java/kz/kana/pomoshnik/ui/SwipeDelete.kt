@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 fun SwipeDelete(
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
+    onEdit: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val state = rememberSwipeToDismissBoxState()
@@ -72,7 +74,7 @@ fun SwipeDelete(
                 Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .combinedClickable(
-                        onClick = {},
+                        onClick = { onEdit?.invoke() },
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             menu = true
@@ -83,6 +85,16 @@ fun SwipeDelete(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (onEdit != null) {
+                DropdownMenuItem(
+                    text = { Text("Изменить") },
+                    leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                    onClick = {
+                        menu = false
+                        onEdit()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Удалить") },
                 leadingIcon = { Icon(Icons.Filled.Delete, null) },

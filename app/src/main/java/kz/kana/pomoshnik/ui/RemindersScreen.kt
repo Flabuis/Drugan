@@ -75,6 +75,10 @@ fun RemindersScreen(vm: AppViewModel, snackbar: SnackbarHostState, onNeedPermiss
     val listState = rememberLazyListState()
 
     val parsed = TimeParser.parse(input)
+    var editing by remember { mutableStateOf<Reminder?>(null) }
+    editing?.let { r ->
+        EditReminderDialog(r, onSave = { vm.updateReminder(it); editing = null }, onDismiss = { editing = null })
+    }
 
     fun submit() {
         val p = TimeParser.parse(input)
@@ -123,21 +127,21 @@ fun RemindersScreen(vm: AppViewModel, snackbar: SnackbarHostState, onNeedPermiss
             if (missed.isNotEmpty()) {
                 item(key = "hmissed") { SectionTitle("Пропущено", Modifier.animateItem()) }
                 items(missed, key = { "m${it.id}" }) { r ->
-                    SwipeReminder(r, vm, snackbar, Modifier.animateItem())
+                    SwipeReminder(r, vm, snackbar, Modifier.animateItem()) { editing = r }
                 }
             }
 
             upcoming.groupBy { it.date }.forEach { (date, list) ->
                 item(key = "h$date") { SectionTitle(dayTitle(date), Modifier.animateItem()) }
                 items(list, key = { "u${it.id}" }) { r ->
-                    SwipeReminder(r, vm, snackbar, Modifier.animateItem())
+                    SwipeReminder(r, vm, snackbar, Modifier.animateItem()) { editing = r }
                 }
             }
 
             if (done.isNotEmpty()) {
                 item(key = "hdone") { SectionTitle("Выполнено", Modifier.animateItem()) }
                 items(done, key = { "d${it.id}" }) { r ->
-                    SwipeReminder(r, vm, snackbar, Modifier.animateItem().alpha(0.6f))
+                    SwipeReminder(r, vm, snackbar, Modifier.animateItem().alpha(0.6f)) { editing = r }
                 }
             }
         }
@@ -221,9 +225,9 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SwipeReminder(r: Reminder, vm: AppViewModel, snackbar: SnackbarHostState, modifier: Modifier) {
+private fun SwipeReminder(r: Reminder, vm: AppViewModel, snackbar: SnackbarHostState, modifier: Modifier, onEdit: () -> Unit) {
     val scope = rememberCoroutineScope()
-    SwipeDelete(modifier = modifier, onDelete = {
+    SwipeDelete(modifier = modifier, onEdit = onEdit, onDelete = {
         vm.deleteReminder(r)
         scope.launch {
             val res = snackbar.showSnackbar(

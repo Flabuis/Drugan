@@ -54,6 +54,14 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         repo.save(entries)
     }
 
+    fun updateEntry(e: Entry) {
+        val i = entries.indexOfFirst { it.id == e.id }
+        if (i < 0) return
+        entries[i] = e
+        entries.sortByDescending { it.timestamp }
+        repo.save(entries)
+    }
+
     fun totalFor(day: LocalDate): Double = entries.filter { it.date == day }.sumOf { it.amount }
 
     fun totalThisWeek(): Double {
@@ -78,6 +86,15 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
     var weatherError by mutableStateOf(false)
         private set
+
+    var weatherModel by mutableStateOf(WeatherRepo.model(app))
+        private set
+
+    fun changeWeatherModel(m: kz.kana.pomoshnik.weather.WeatherModel) {
+        WeatherRepo.setModel(app, m)
+        weatherModel = m
+        refreshWeather(force = true)
+    }
 
     /** Обновляет погоду, если она старше 30 минут (или принудительно). */
     fun refreshWeather(force: Boolean) {
@@ -139,6 +156,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             Scheduler.cancel(app, r.id)
             Notifier.cancel(app, r.id)
         } else Scheduler.schedule(app, updated)
+    }
+
+    fun updateReminder(r: Reminder) {
+        val i = reminders.indexOfFirst { it.id == r.id }
+        if (i < 0) return
+        reminders[i] = r
+        reminders.sortBy { it.at }
+        saveReminders()
+        Notifier.cancel(app, r.id)
+        Scheduler.schedule(app, r)
     }
 
     fun deleteReminder(r: Reminder) {

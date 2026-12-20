@@ -7,6 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** Тип погоды по коду WMO, который отдаёт Open-Meteo. */
 enum class Condition(val label: String) {
@@ -49,18 +51,38 @@ data class Weather(
     val fetchedAt: Long,
 )
 
+/** Модели прогноза: у каждой своя точность, можно выбрать ту, что ближе к реальности. */
+enum class WeatherModel(val id: String, val label: String) {
+    BEST("best_match", "Авто (Open-Meteo)"),
+    ECMWF("ecmwf_ifs025", "ECMWF (Европа)"),
+    ICON("icon_seamless", "ICON (Германия)"),
+    GFS("gfs_seamless", "GFS (США)"),
+}
+
 /** Погода для Тараза. Бесплатно, без ключа: Open-Meteo. Последний ответ хранится на телефоне. */
 object WeatherRepo {
     private const val LAT = 42.90
     private const val LON = 71.37
-    private const val URL_STR =
+
+    // Время берём в UTC и сами переводим во время телефона:
+    // так часы не съедут, даже если у сервиса устаревшие данные о часовых поясах Казахстана.
+    private fun url(model: WeatherModel) =
         "https://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON" +
             "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
             "&hourly=temperature_2m,weather_code,is_day" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-            "&timezone=auto&forecast_days=6&wind_speed_unit=ms"
+            "&timezone=GMT&forecast_days=7&wind_speed_unit=ms" +
+            if (model == WeatherModel.BEST) "" else "&models=${model.id}"
 
-    private fun cacheFile(ctx: Context) = File(ctx.applicationContext.filesDir, "weather.json")
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("weather", Context.MODE_PRIVATE)
+
+    fun model(ctx: Context): WeatherModel =
+        runCatching { WeatherModel.valueOf(prefs(ctx).getString("model", "BEST")!!) }.getOrDefault(WeatherModel.BEST)
+
+    fun setModel(ctx: Context, m: WeatherModel) {
+        prefs(ctx).edit().putString("model", m.name).apply()
+    }
+
+    private fun cacheFile(ctx: Context) = File(ctx.applicationContext.filesDir, "weather2.json")
 
     fun cached(ctx: Context): Weather? {
         val f = cacheFile(ctx)
@@ -73,7 +95,7 @@ object WeatherRepo {
 
     /** Блокирующий запрос — вызывать не из главного потока. */
     fun fetch(ctx: Context): Weather {
-        val conn = URL(URL_STR).openConnection() as HttpURLConnection
+        val conn = URL(url(model(ctx))).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
         try {
@@ -88,6 +110,21 @@ object WeatherRepo {
         }
     }
 
+    private fun utcToLocal(s: String): LocalDateTime =
+        LocalDateTime.parse(s).atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime()
+
+    /** Какая погода "главная" за день: самая заметная из часов. */
+    private fun severity(c: Condition) = when (c) {
+        Condition.CLEAR -> 0
+        Condition.PARTLY -> 1
+        Condition.CLOUDY -> 2
+        Condition.FOG -> 3
+        Condition.DRIZZLE -> 4
+        Condition.SNOW -> 5
+        Condition.RAIN -> 5
+        Condition.THUNDER -> 6
+    }
+
     fun parse(o: JSONObject, fetchedAt: Long): Weather {
         val cur = o.getJSONObject("current")
         val h = o.getJSONObject("hourly")
@@ -95,27 +132,32 @@ object WeatherRepo {
         val htemp = h.getJSONArray("temperature_2m")
         val hcode = h.getJSONArray("weather_code")
         val hday = h.getJSONArray("is_day")
-        val hours = (0 until ht.length()).map { i ->
+        val hours = (0 until ht.length()).mapNotNull { i ->
+            if (htemp.isNull(i) || hcode.isNull(i)) return@mapNotNull null
             HourPoint(
-                time = LocalDateTime.parse(ht.getString(i)),
+                time = utcToLocal(ht.getString(i)),
                 temp = htemp.getDouble(i),
                 condition = Condition.fromCode(hcode.getInt(i)),
-                isDay = hday.getInt(i) == 1,
+                isDay = hday.optInt(i, 1) == 1,
             )
         }
-        val d = o.getJSONObject("daily")
-        val dt = d.getJSONArray("time")
-        val dmax = d.getJSONArray("temperature_2m_max")
-        val dmin = d.getJSONArray("temperature_2m_min")
-        val dcode = d.getJSONArray("weather_code")
-        val days = (0 until dt.length()).map { i ->
-            DayPoint(
-                date = LocalDate.parse(dt.getString(i)),
-                min = dmin.getDouble(i),
-                max = dmax.getDouble(i),
-                condition = Condition.fromCode(dcode.getInt(i)),
-            )
-        }
+        // дни считаем сами из часов, уже по местному времени
+        val today = LocalDate.now()
+        val days = hours.groupBy { it.time.toLocalDate() }
+            .filterKeys { !it.isBefore(today) }
+            .toSortedMap()
+            .filterValues { it.size >= 12 || it.first().time.toLocalDate() == today }
+            .map { (date, list) ->
+                val dayHours = list.filter { it.time.hour in 8..20 }.ifEmpty { list }
+                DayPoint(
+                    date = date,
+                    min = list.minOf { it.temp },
+                    max = list.maxOf { it.temp },
+                    condition = dayHours.groupingBy { it.condition }.eachCount()
+                        .maxWith(compareBy<Map.Entry<Condition, Int>> { it.value }.thenBy { severity(it.key) }).key,
+                )
+            }
+            .take(6)
         return Weather(
             temp = cur.getDouble("temperature_2m"),
             feels = cur.getDouble("apparent_temperature"),

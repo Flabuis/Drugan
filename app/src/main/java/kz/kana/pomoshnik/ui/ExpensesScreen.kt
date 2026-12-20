@@ -59,6 +59,10 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     }
 
     val groups = vm.entries.groupBy { it.date }
+    var editing by remember { mutableStateOf<Entry?>(null) }
+    editing?.let { e ->
+        EditEntryDialog(e, onSave = { vm.updateEntry(it); editing = null }, onDismiss = { editing = null })
+    }
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -111,6 +115,7 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     SwipeEntry(
                         entry = entry,
                         modifier = Modifier.animateItem(),
+                        onEdit = { editing = entry },
                         onDelete = {
                             vm.delete(entry)
                             scope.launch {
@@ -150,8 +155,8 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
 }
 
 @Composable
-private fun SwipeEntry(entry: Entry, modifier: Modifier, onDelete: () -> Unit) {
-    SwipeDelete(modifier = modifier, onDelete = onDelete) {
+private fun SwipeEntry(entry: Entry, modifier: Modifier, onEdit: () -> Unit, onDelete: () -> Unit) {
+    SwipeDelete(modifier = modifier, onDelete = onDelete, onEdit = onEdit) {
         EntryRow(entry)
     }
 }
