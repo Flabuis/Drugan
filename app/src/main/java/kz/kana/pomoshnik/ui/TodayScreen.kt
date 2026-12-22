@@ -104,6 +104,7 @@ fun TodayScreen(vm: AppViewModel, onOpenExpenses: () -> Unit, onOpenReminders: (
                     }
                 }
             }
+            item { kz.kana.pomoshnik.update.UpdateBanner() }
             item { Appear(1) { WeatherCard(vm) } }
             item { Appear(2) { RemindersCard(vm, onOpenReminders) } }
             item { Appear(3) { ExpensesCard(vm, onOpenExpenses) } }

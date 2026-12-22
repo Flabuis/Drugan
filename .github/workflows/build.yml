@@ -1,12 +1,24 @@
+# Собирает APK и выкладывает его релизом: приложение само находит обновление
+# и качает маленький патч от прошлой версии вместо всего APK.
 name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -22,9 +34,28 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
         run: gradle assembleDebug --stacktrace
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "Drugan-${{ github.run_number }}.apk"
+
+      - name: Publish release
+        run: |
+          VERSION="0.2.${{ github.run_number }}"
+          mkdir -p dist prev
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/Drugan-$VERSION.apk"
+          PREV=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName || true)
+          PV="${PREV#v}"
+          if [[ "$PREV" == v0.2.* ]]; then
+            pip install --quiet bsdiff4
+            if gh release download "$PREV" -R "$GITHUB_REPOSITORY" -p "Drugan-$PV.apk" -D prev; then
+              python3 .github/scripts/mkpatch.py "prev/Drugan-$PV.apk" "dist/Drugan-$VERSION.apk" \
+                "dist/Drugan-$PV-to-$VERSION.patch"
+            fi
+          fi
+          gh release create "v$VERSION" dist/* -R "$GITHUB_REPOSITORY" \
+            --title "Друган $VERSION" \
+            --notes "$(git log -1 --pretty=%B | grep -vE '^(Co-Authored-By|Claude-Session):' | sed '/^$/N;/^\n$/D')" \
+            --latest
+          ls -la dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: Drugan-apk
-          path: Drugan-*.apk
+          path: dist/Drugan-*.apk

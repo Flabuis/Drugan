@@ -53,7 +53,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        kz.kana.pomoshnik.update.Updater.init(this)
         setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) { kz.kana.pomoshnik.update.Updater.checkInBackground() }
             PomoshnikTheme {
                 val vm: AppViewModel = viewModel()
                 var tab by rememberSaveable { mutableIntStateOf(0) }
