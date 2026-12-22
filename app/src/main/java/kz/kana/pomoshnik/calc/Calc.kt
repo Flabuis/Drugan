@@ -11,6 +11,11 @@ object Calc {
 
     private const val OPS = "+-*/×÷"
 
+    /** Пометка наличных: "(нал)", "нал", "налом", "наличка"… (не "канал", не "сигнал"). */
+    val cashRe = Regex("\\(\\s*нал\\p{L}*\\s*\\)|(?<![\\p{L}])нал(?:ом|ичка|ичкой|ичные|ичными|ик)?(?![\\p{L}])", RegexOption.IGNORE_CASE)
+
+    fun isCash(text: String): Boolean = cashRe.containsMatchIn(text)
+
     private val numRe = Regex("\\d+(?:[.,]\\d+)?")
     private val acceptedRe = Regex("=\\s*(-?\\d+(?:[.,]\\d+)?)")
 
@@ -20,7 +25,7 @@ object Calc {
      * Уже вставленное "=800" заменяет всё, что было до него.
      */
     fun toExpression(text: String): Pair<String, Int>? {
-        var s = text
+        var s = cashRe.replace(text, " ")
         acceptedRe.findAll(s).lastOrNull()?.let { m ->
             s = m.groupValues[1] + " " + s.substring(m.range.last + 1)
         }

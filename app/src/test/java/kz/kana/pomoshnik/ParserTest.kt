@@ -48,5 +48,12 @@ class ParserTest {
         // после вставленного "=800" дальше считается от 800
         assertEquals(1000.0, Calc.ghostFor("обед 500+300 =800 такси 200")!!, 0.001)
         assertEquals(150.0, Calc.amountOf("кофе-брейк 150"), 0.001)
+        // наличка
+        assertEquals(500.0, Calc.amountOf("Донер 500(нал)"), 0.001)
+        assertEquals(800.0, Calc.amountOf("обед 500+300 (нал)"), 0.001)
+        org.junit.Assert.assertTrue(Calc.isCash("Донер 500(нал)"))
+        org.junit.Assert.assertTrue(Calc.isCash("сушняк 100 налом"))
+        org.junit.Assert.assertFalse(Calc.isCash("канал 500"))
+        org.junit.Assert.assertFalse(Calc.isCash("сигнал 100"))
     }
 }

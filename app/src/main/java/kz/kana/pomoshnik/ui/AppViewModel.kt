@@ -66,7 +66,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!balanceSet) return null
         val base = balancePrefs.getFloat("base", 0f).toDouble()
         val since = balancePrefs.getLong("since", 0L)
-        return base + entries.filter { it.timestamp > since }.sumOf { if (it.income) it.amount else -it.amount }
+        return base + entries.filter { it.timestamp > since && !it.cash }.sumOf { if (it.income) it.amount else -it.amount }
     }
 
     /** "Сейчас у меня на руках столько" — с этого момента баланс и считается. */
