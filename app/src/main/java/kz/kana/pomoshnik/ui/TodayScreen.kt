@@ -448,6 +448,16 @@ private fun ExpensesCard(vm: AppViewModel, onOpen: () -> Unit) {
                 MiniStat("За неделю", vm.totalThisWeek(), Modifier.weight(1f))
                 MiniStat("За месяц", vm.totalThisMonth(), Modifier.weight(1f))
             }
+            vm.budget?.let { b ->
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(Modifier.padding(14.dp)) { BudgetCard(b, vm.spentFor(b.period), compact = true) }
+                }
+            }
         }
     }
 }

@@ -62,6 +62,23 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         repo.save(entries)
     }
 
+    // ---------- Бюджет ----------
+
+    var budget by mutableStateOf(BudgetStore.load(app))
+        private set
+
+    fun setBudgetValue(b: Budget?) {
+        BudgetStore.save(app, b)
+        budget = b
+    }
+
+    /** Сколько потрачено за период бюджета. */
+    fun spentFor(p: BudgetPeriod): Double = when (p) {
+        BudgetPeriod.DAY -> totalFor(LocalDate.now())
+        BudgetPeriod.WEEK -> totalThisWeek()
+        BudgetPeriod.MONTH -> totalThisMonth()
+    }
+
     fun totalFor(day: LocalDate): Double = entries.filter { it.date == day }.sumOf { it.amount }
 
     fun totalThisWeek(): Double {

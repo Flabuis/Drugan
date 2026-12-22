@@ -60,6 +60,10 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
 
     val groups = vm.entries.groupBy { it.date }
     var editing by remember { mutableStateOf<Entry?>(null) }
+    var budgetDialog by remember { mutableStateOf(false) }
+    if (budgetDialog) {
+        BudgetDialog(vm.budget, onSave = { vm.setBudgetValue(it); budgetDialog = false }, onDismiss = { budgetDialog = false })
+    }
     editing?.let { e ->
         EditEntryDialog(e, onSave = { vm.updateEntry(it); editing = null }, onDismiss = { editing = null })
     }
@@ -72,12 +76,27 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "title") {
-                Text(
-                    "Траты",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        "Траты",
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.FilledTonalButton(onClick = { budgetDialog = true }) {
+                        Text(if (vm.budget == null) "Бюджет" else "Изменить бюджет")
+                    }
+                }
+            }
+            vm.budget?.let { b ->
+                item(key = "budget") {
+                    Box(Modifier.animateItem()) {
+                        BudgetCard(b, vm.spentFor(b.period), onClick = { budgetDialog = true })
+                    }
+                }
             }
             if (groups.isEmpty()) {
                 item(key = "empty") {
