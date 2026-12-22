@@ -135,7 +135,7 @@ fun BudgetCard(budget: Budget, spent: Double, compact: Boolean = false, onClick:
                 )
                 if (left > 0 && budget.period != BudgetPeriod.DAY) {
                     Text(
-                        "≈ ${money(left / budget.period.daysLeft())} в день",
+                        "≈ ${money(kotlin.math.floor(left / budget.period.daysLeft()))} в день",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = barColor,

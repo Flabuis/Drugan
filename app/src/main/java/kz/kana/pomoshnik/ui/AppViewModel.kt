@@ -55,8 +55,29 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val hasIncome: Boolean get() = entries.any { it.income }
 
-    /** Баланс за всё время: пришло минус ушло. */
-    fun balance(): Double = entries.sumOf { if (it.income) it.amount else -it.amount }
+    // Стартовая точка: "сейчас у меня столько-то". Дальше считаются только записи после неё.
+    private val balancePrefs = app.getSharedPreferences("balance", android.content.Context.MODE_PRIVATE)
+    var balanceSet by mutableStateOf(balancePrefs.contains("base"))
+        private set
+
+    /** Баланс: стартовая сумма + доходы − траты после неё. null, если старт не указан. */
+    fun balance(): Double? {
+        if (!balanceSet) return null
+        val base = balancePrefs.getFloat("base", 0f).toDouble()
+        val since = balancePrefs.getLong("since", 0L)
+        return base + entries.filter { it.timestamp > since }.sumOf { if (it.income) it.amount else -it.amount }
+    }
+
+    /** "Сейчас у меня на руках столько" — с этого момента баланс и считается. */
+    fun setBalance(amount: Double?) {
+        if (amount == null) {
+            balancePrefs.edit().clear().apply()
+            balanceSet = false
+        } else {
+            balancePrefs.edit().putFloat("base", amount.toFloat()).putLong("since", System.currentTimeMillis()).apply()
+            balanceSet = true
+        }
+    }
 
     fun delete(entry: Entry) {
         entries.remove(entry)

@@ -228,20 +228,31 @@ fun IncomeToggle(income: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** Баланс: сколько пришло и ушло за месяц, и общий итог. */
+/** Баланс: сколько у тебя сейчас, и сколько пришло/ушло за месяц. */
 @Composable
 private fun BalanceCard(vm: AppViewModel) {
     val inc = vm.incomeThisMonth()
     val out = vm.totalThisMonth()
+    var dialog by remember { mutableStateOf(false) }
+    if (dialog) BalanceDialog(vm.balanceSet, onSave = { vm.setBalance(it); dialog = false }, onDismiss = { dialog = false })
+
     Surface(
+        onClick = { dialog = true },
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp)) {
-            if (vm.hasIncome) {
-                Text("Баланс", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                val b = vm.balance()
+            Text("Баланс", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+            val b = vm.balance()
+            if (b == null) {
+                Text(
+                    "Нажми и укажи, сколько у тебя денег сейчас — дальше посчитаю сам",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            } else {
                 androidx.compose.animation.AnimatedContent(targetState = b, label = "balance") { v ->
                     Text(
                         (if (v < 0) "−" else "") + money(kotlin.math.abs(v)),
@@ -250,14 +261,56 @@ private fun BalanceCard(vm: AppViewModel) {
                         color = if (v < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-                androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
             }
+            androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FlowStat("Пришло за месяц", "+" + money(inc), incomeColor(), Modifier.weight(1f))
-                FlowStat("Ушло за месяц", "−" + money(out), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                FlowStat("Пришло\nза месяц", "+" + money(inc), incomeColor(), Modifier.weight(1f))
+                FlowStat("Ушло\nза месяц", "−" + money(out), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
             }
         }
     }
+}
+
+@Composable
+private fun BalanceDialog(isSet: Boolean, onSave: (Double?) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val amount = kz.kana.pomoshnik.calc.Calc.amountOf(text)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
+        title = { Text("Сколько у тебя сейчас?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    label = { Text("Наличка + карта, ₸") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "С этого момента баланс = эта сумма + доходы − траты. Старые записи на него не влияют.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = { onSave(amount) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (isSet) androidx.compose.material3.TextButton(onClick = { onSave(null) }) {
+                    Text("Сбросить", color = MaterialTheme.colorScheme.error)
+                }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
 }
 
 @Composable
