@@ -43,10 +43,10 @@ fun EntryRow(entry: Entry, modifier: Modifier = Modifier) {
                 )
             }
             Text(
-                money(entry.amount),
+                signedMoney(entry.amount, entry.income),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (entry.income) incomeColor() else MaterialTheme.colorScheme.onSurface,
             )
         }
     }

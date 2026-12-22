@@ -35,13 +35,28 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         addAll(repo.load().sortedByDescending { it.timestamp })
     }
 
-    fun add(text: String) {
-        val clean = text.trim()
+    /** "+5000 квиз" — тоже доход, плюс в начале убирается. */
+    fun add(text: String, income: Boolean) {
+        var clean = text.trim()
+        var isIncome = income
+        if (clean.startsWith("+")) { isIncome = true; clean = clean.drop(1).trim() }
         if (clean.isEmpty()) return
         val now = System.currentTimeMillis()
-        entries.add(0, Entry(id = now, text = clean, amount = Calc.amountOf(clean), timestamp = now))
+        entries.add(0, Entry(id = now, text = clean, amount = Calc.amountOf(clean), timestamp = now, income = isIncome))
         repo.save(entries)
     }
+
+    private val spending get() = entries.filter { !it.income }
+
+    fun incomeThisMonth(): Double {
+        val start = LocalDate.now().withDayOfMonth(1)
+        return entries.filter { it.income && !it.date.isBefore(start) }.sumOf { it.amount }
+    }
+
+    val hasIncome: Boolean get() = entries.any { it.income }
+
+    /** Баланс за всё время: пришло минус ушло. */
+    fun balance(): Double = entries.sumOf { if (it.income) it.amount else -it.amount }
 
     fun delete(entry: Entry) {
         entries.remove(entry)
@@ -79,16 +94,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         BudgetPeriod.MONTH -> totalThisMonth()
     }
 
-    fun totalFor(day: LocalDate): Double = entries.filter { it.date == day }.sumOf { it.amount }
+    fun totalFor(day: LocalDate): Double = spending.filter { it.date == day }.sumOf { it.amount }
 
     fun totalThisWeek(): Double {
         val start = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        return entries.filter { !it.date.isBefore(start) }.sumOf { it.amount }
+        return spending.filter { !it.date.isBefore(start) }.sumOf { it.amount }
     }
 
     fun totalThisMonth(): Double {
         val start = LocalDate.now().withDayOfMonth(1)
-        return entries.filter { !it.date.isBefore(start) }.sumOf { it.amount }
+        return spending.filter { !it.date.isBefore(start) }.sumOf { it.amount }
     }
 
     // ---------- Напоминалки ----------

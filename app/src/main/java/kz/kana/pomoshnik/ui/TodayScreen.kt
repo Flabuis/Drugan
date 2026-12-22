@@ -431,14 +431,14 @@ private fun ExpensesCard(vm: AppViewModel, onOpen: () -> Unit) {
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                "Траты",
+                "Счёт",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "Сегодня",
+                "Потрачено сегодня",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
             )

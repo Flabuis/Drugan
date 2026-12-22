@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -48,13 +49,15 @@ import kz.kana.pomoshnik.data.Entry
 @Composable
 fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
     var input by remember { mutableStateOf(TextFieldValue("")) }
+    var incomeMode by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
     fun submit() {
         if (input.text.isBlank()) return
-        vm.add(input.text)
+        vm.add(input.text, incomeMode)
         input = TextFieldValue("")
+        incomeMode = false
         scope.launch { listState.animateScrollToItem(0) }
     }
 
@@ -81,7 +84,7 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                     modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
                 ) {
                     Text(
-                        "Траты",
+                        "Счёт",
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
@@ -90,6 +93,9 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                         Text(if (vm.budget == null) "Бюджет" else "Изменить бюджет")
                     }
                 }
+            }
+            item(key = "balance") {
+                Box(Modifier.animateItem()) { BalanceCard(vm) }
             }
             vm.budget?.let { b ->
                 item(key = "budget") {
@@ -101,7 +107,7 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
             if (groups.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        "Пока пусто. Напиши внизу что-нибудь вроде «такси 1000» — дата и время запишутся сами.",
+                        "Пока пусто. Напиши внизу «такси 1000» — это трата. Нажми ± или начни с плюса, «+5000 за тесты», — это доход. Дата и время запишутся сами.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(4.dp),
@@ -123,8 +129,15 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            money(list.sumOf { it.amount }),
+                        val inc = list.filter { it.income }.sumOf { it.amount }
+                        val out = list.filter { !it.income }.sumOf { it.amount }
+                        if (inc > 0) Text(
+                            "+" + money(inc) + if (out > 0) "  " else "",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = incomeColor(),
+                        )
+                        if (out > 0) Text(
+                            "−" + money(out),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -159,11 +172,17 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                IncomeToggle(incomeMode) { incomeMode = !incomeMode }
                 GhostCalcField(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = {
+                        // начал с плюса — значит доход
+                        if (it.text.startsWith("+") && !incomeMode) incomeMode = true
+                        input = it
+                    },
                     onSubmit = { submit() },
                     modifier = Modifier.weight(1f),
+                    placeholder = if (incomeMode) "+5000 за тесты" else "такси 1000",
                 )
                 FilledIconButton(onClick = { submit() }, modifier = Modifier.size(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Записать")
@@ -177,5 +196,80 @@ fun ExpensesScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
 private fun SwipeEntry(entry: Entry, modifier: Modifier, onEdit: () -> Unit, onDelete: () -> Unit) {
     SwipeDelete(modifier = modifier, onDelete = onDelete, onEdit = onEdit) {
         EntryRow(entry)
+    }
+}
+
+/** Переключатель трата/доход: кружок с минусом или плюсом, пружинисто крутится. */
+@Composable
+fun IncomeToggle(income: Boolean, onToggle: () -> Unit) {
+    val rotation by androidx.compose.animation.core.animateFloatAsState(
+        if (income) 180f else 0f,
+        androidx.compose.animation.core.spring(
+            androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            androidx.compose.animation.core.Spring.StiffnessLow,
+        ),
+        label = "toggle",
+    )
+    val bg by androidx.compose.animation.animateColorAsState(
+        if (income) incomeColor() else MaterialTheme.colorScheme.secondaryContainer, label = "toggleBg",
+    )
+    val fg = if (income) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSecondaryContainer
+    androidx.compose.material3.FilledIconButton(
+        onClick = onToggle,
+        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = bg, contentColor = fg),
+        modifier = Modifier.size(44.dp),
+    ) {
+        Text(
+            if (income) "+" else "−",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.graphicsLayer { rotationZ = rotation },
+        )
+    }
+}
+
+/** Баланс: сколько пришло и ушло за месяц, и общий итог. */
+@Composable
+private fun BalanceCard(vm: AppViewModel) {
+    val inc = vm.incomeThisMonth()
+    val out = vm.totalThisMonth()
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            if (vm.hasIncome) {
+                Text("Баланс", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                val b = vm.balance()
+                androidx.compose.animation.AnimatedContent(targetState = b, label = "balance") { v ->
+                    Text(
+                        (if (v < 0) "−" else "") + money(kotlin.math.abs(v)),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (v < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowStat("Пришло за месяц", "+" + money(inc), incomeColor(), Modifier.weight(1f))
+                FlowStat("Ушло за месяц", "−" + money(out), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowStat(title: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        }
     }
 }

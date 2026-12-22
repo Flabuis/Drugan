@@ -39,6 +39,7 @@ fun GhostCalcField(
     onValueChange: (TextFieldValue) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
+    placeholder: String = "такси 1000 или обед 500+300",
 ) {
     // текст до вставки и после неё — чтобы backspace мог откатить
     var accepted by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -72,7 +73,7 @@ fun GhostCalcField(
             }
         },
         modifier = modifier,
-        placeholder = { Text("такси 1000 или обед 500+300") },
+        placeholder = { Text(placeholder) },
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         visualTransformation = GhostTransformation(ghost?.let { " =" + Calc.format(it) }, ghostColor),

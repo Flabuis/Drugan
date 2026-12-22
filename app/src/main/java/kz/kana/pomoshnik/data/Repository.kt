@@ -14,6 +14,8 @@ data class Entry(
     val text: String,
     val amount: Double,
     val timestamp: Long,
+    /** true — деньги пришли, false — трата. */
+    val income: Boolean = false,
 ) {
     val date: LocalDate
         get() = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -34,6 +36,7 @@ class Repository(context: Context) {
                     text = o.getString("text"),
                     amount = o.getDouble("amount"),
                     timestamp = o.getLong("ts"),
+                    income = o.optBoolean("income", false),
                 )
             }
         } catch (e: Exception) {
@@ -50,6 +53,7 @@ class Repository(context: Context) {
                     .put("text", e.text)
                     .put("amount", e.amount)
                     .put("ts", e.timestamp)
+                    .put("income", e.income)
             )
         }
         val tmp = File(file.parentFile, "entries.json.tmp")

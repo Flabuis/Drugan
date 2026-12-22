@@ -74,14 +74,19 @@ fun EditEntryDialog(entry: Entry, onSave: (Entry) -> Unit, onDismiss: () -> Unit
     var at by remember {
         mutableStateOf(Instant.ofEpochMilli(entry.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime())
     }
+    var income by remember { mutableStateOf(entry.income) }
     val amount = Calc.amountOf(text.text)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(32.dp),
-        title = { Text("Изменить трату") },
+        title = { Text(if (income) "Изменить доход" else "Изменить трату") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !income, onClick = { income = false }, label = { Text("Трата") })
+                    FilterChip(selected = income, onClick = { income = true }, label = { Text("Доход") })
+                }
                 GhostCalcField(
                     value = text,
                     onValueChange = { text = it },
@@ -90,7 +95,7 @@ fun EditEntryDialog(entry: Entry, onSave: (Entry) -> Unit, onDismiss: () -> Unit
                 )
                 AnimatedContent(targetState = money(amount), label = "sum") { s ->
                     Text(
-                        "Сумма: $s",
+                        (if (income) "Пришло: " else "Ушло: ") + s,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -103,7 +108,7 @@ fun EditEntryDialog(entry: Entry, onSave: (Entry) -> Unit, onDismiss: () -> Unit
             TextButton(
                 enabled = text.text.isNotBlank(),
                 onClick = {
-                    onSave(entry.copy(text = text.text.trim(), amount = amount, timestamp = at.toMillis()))
+                    onSave(entry.copy(text = text.text.trim(), amount = amount, timestamp = at.toMillis(), income = income))
                 },
             ) { Text("Сохранить") }
         },

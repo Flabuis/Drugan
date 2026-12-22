@@ -41,3 +41,11 @@ fun greeting(): String {
         else -> "Доброй ночи"
     }
 }
+
+/** Зелёный для денег, которые пришли. */
+@androidx.compose.runtime.Composable
+fun incomeColor(): androidx.compose.ui.graphics.Color =
+    if (androidx.compose.foundation.isSystemInDarkTheme()) androidx.compose.ui.graphics.Color(0xFF7BD88F)
+    else androidx.compose.ui.graphics.Color(0xFF1E8E4E)
+
+fun signedMoney(v: Double, income: Boolean): String = (if (income) "+" else "−") + money(v)

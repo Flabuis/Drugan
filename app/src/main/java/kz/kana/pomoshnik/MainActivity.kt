@@ -86,8 +86,8 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = tab == 1,
                                 onClick = { tab = 1 },
-                                icon = { Icon(Icons.AutoMirrored.Filled.List, null) },
-                                label = { Text("Траты") },
+                                icon = { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_tab_wallet), null) },
+                                label = { Text("Счёт") },
                             )
                             NavigationBarItem(
                                 selected = tab == 2,
