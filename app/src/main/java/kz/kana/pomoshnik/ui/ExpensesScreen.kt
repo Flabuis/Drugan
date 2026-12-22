@@ -234,7 +234,7 @@ private fun BalanceCard(vm: AppViewModel) {
     val inc = vm.incomeThisMonth()
     val out = vm.totalThisMonth()
     var dialog by remember { mutableStateOf(false) }
-    if (dialog) BalanceDialog(vm.balanceSet, onSave = { vm.setBalance(it); dialog = false }, onDismiss = { dialog = false })
+    if (dialog) BalanceDialog(vm.balanceSet, onSave = { a, f -> vm.setBalance(a, f); dialog = false }, onDismiss = { dialog = false })
 
     Surface(
         onClick = { dialog = true },
@@ -247,7 +247,7 @@ private fun BalanceCard(vm: AppViewModel) {
             val b = vm.balance()
             if (b == null) {
                 Text(
-                    "Нажми и укажи, сколько у тебя денег сейчас — дальше посчитаю сам",
+                    "Нажми и укажи стартовую сумму — дальше посчитаю сам",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(top = 4.dp),
@@ -272,13 +272,14 @@ private fun BalanceCard(vm: AppViewModel) {
 }
 
 @Composable
-private fun BalanceDialog(isSet: Boolean, onSave: (Double?) -> Unit, onDismiss: () -> Unit) {
+private fun BalanceDialog(isSet: Boolean, onSave: (Double?, Boolean) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
+    var fromStart by remember { mutableStateOf(true) }
     val amount = kz.kana.pomoshnik.calc.Calc.amountOf(text)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
-        title = { Text("Сколько у тебя сейчас?") },
+        title = { Text("Стартовая сумма") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.material3.OutlinedTextField(
@@ -292,19 +293,25 @@ private fun BalanceDialog(isSet: Boolean, onSave: (Double?) -> Unit, onDismiss: 
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
-                    "С этого момента баланс = эта сумма + доходы − траты. Старые записи на него не влияют.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("Это сумма…", style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.FilterChip(
+                        selected = fromStart, onClick = { fromStart = true },
+                        label = { Text("до всех записей — вычесть уже записанное") },
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = !fromStart, onClick = { fromStart = false },
+                        label = { Text("на сейчас — записанное уже учтено") },
+                    )
+                }
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = { onSave(amount) }) { Text("Сохранить") }
+            androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = { onSave(amount, fromStart) }) { Text("Сохранить") }
         },
         dismissButton = {
             Row {
-                if (isSet) androidx.compose.material3.TextButton(onClick = { onSave(null) }) {
+                if (isSet) androidx.compose.material3.TextButton(onClick = { onSave(null, true) }) {
                     Text("Сбросить", color = MaterialTheme.colorScheme.error)
                 }
                 androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Отмена") }

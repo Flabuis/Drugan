@@ -62,6 +62,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Баланс: стартовая сумма + доходы − траты после неё. null, если старт не указан. */
     fun balance(): Double? {
+        balanceVersion
         if (!balanceSet) return null
         val base = balancePrefs.getFloat("base", 0f).toDouble()
         val since = balancePrefs.getLong("since", 0L)
@@ -69,15 +70,22 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** "Сейчас у меня на руках столько" — с этого момента баланс и считается. */
-    fun setBalance(amount: Double?) {
+    /** fromStart = true: сумма была ДО всех записей, и все записи из неё вычитаются. */
+    fun setBalance(amount: Double?, fromStart: Boolean = true) {
         if (amount == null) {
             balancePrefs.edit().clear().apply()
             balanceSet = false
         } else {
-            balancePrefs.edit().putFloat("base", amount.toFloat()).putLong("since", System.currentTimeMillis()).apply()
+            val since = if (fromStart) 0L else System.currentTimeMillis()
+            balancePrefs.edit().putFloat("base", amount.toFloat()).putLong("since", since).apply()
             balanceSet = true
         }
+        balanceVersion++
     }
+
+    /** Чтобы карточка пересчиталась сразу после смены стартовой суммы. */
+    var balanceVersion by mutableStateOf(0)
+        private set
 
     fun delete(entry: Entry) {
         entries.remove(entry)
