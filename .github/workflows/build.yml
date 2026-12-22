@@ -33,13 +33,13 @@ jobs:
       - name: Build APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleRelease --stacktrace
 
       - name: Publish release
         run: |
           VERSION="0.2.${{ github.run_number }}"
           mkdir -p dist prev
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/Drugan-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Drugan-$VERSION.apk"
           PREV=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName || true)
           PV="${PREV#v}"
           if [[ "$PREV" == v0.2.* ]]; then

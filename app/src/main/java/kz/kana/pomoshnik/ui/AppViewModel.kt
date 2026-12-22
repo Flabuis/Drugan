@@ -141,7 +141,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---------- Погода ----------
 
-    var weather by mutableStateOf<Weather?>(WeatherRepo.cached(app))
+    var weather by mutableStateOf<Weather?>(null)
         private set
     var weatherLoading by mutableStateOf(false)
         private set
@@ -176,10 +176,18 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        refreshWeather(force = false)
-        Notifier.ensureChannel(app)
-        Scheduler.rescheduleAll(app)
         reloadReminders()
+        // тяжёлое — в фоне, чтобы экран открылся сразу
+        viewModelScope.launch {
+            val cachedWeather = withContext(Dispatchers.IO) {
+                Notifier.ensureChannel(app)
+                Scheduler.rescheduleAll(app)
+                WeatherRepo.cached(app)
+            }
+            if (weather == null) weather = cachedWeather
+            reloadReminders()
+            refreshWeather(force = false)
+        }
     }
 
     /** Уведомления могли поменять файл (кнопка "Готово"), поэтому перечитываем. */

@@ -41,9 +41,8 @@ data class Reminder(
     val advanceMin: Int = 0,
     val done: Boolean = false,
 ) {
-    val dateTime: LocalDateTime
-        get() = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
-    val date: LocalDate get() = dateTime.toLocalDate()
+    val dateTime: LocalDateTime = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    val date: LocalDate = dateTime.toLocalDate()
 }
 
 fun LocalDateTime.toMillis(): Long = atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

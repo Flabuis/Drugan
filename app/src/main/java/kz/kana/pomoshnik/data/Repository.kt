@@ -17,11 +17,10 @@ data class Entry(
     /** true — деньги пришли, false — трата. */
     val income: Boolean = false,
 ) {
-    /** Наличка: в записи есть "(нал)". Баланс карты её не трогает. */
-    val cash: Boolean get() = kz.kana.pomoshnik.calc.Calc.isCash(text)
+    /** Наличка: в записи есть "(нал)". Баланс карты её не трогает. Считается один раз. */
+    val cash: Boolean = kz.kana.pomoshnik.calc.Calc.isCash(text)
 
-    val date: LocalDate
-        get() = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+    val date: LocalDate = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
 /** Хранит всё в одном JSON-файле на телефоне. Интернет не нужен. */
