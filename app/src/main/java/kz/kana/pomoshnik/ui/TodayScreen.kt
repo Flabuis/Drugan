@@ -42,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,10 +83,24 @@ fun temp(v: Double): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(vm: AppViewModel, onOpenExpenses: () -> Unit, onOpenReminders: () -> Unit) {
+fun TodayScreen(
+    vm: AppViewModel,
+    onOpenExpenses: () -> Unit,
+    onOpenReminders: () -> Unit,
+    onMessage: (String) -> Unit = {},
+) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val updateState by kz.kana.pomoshnik.update.Updater.state.collectAsState()
+    val checking = updateState is kz.kana.pomoshnik.update.UpdateState.Checking
     PullToRefreshBox(
-        isRefreshing = vm.weatherLoading,
-        onRefresh = { vm.refreshWeather(force = true) },
+        isRefreshing = vm.weatherLoading || checking,
+        onRefresh = {
+            vm.refreshWeather(force = true)
+            scope.launch {
+                val r = kz.kana.pomoshnik.update.Updater.checkNow()
+                if (r is kz.kana.pomoshnik.update.UpdateState.UpToDate) onMessage("Стоит последняя версия")
+            }
+        },
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(

@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 val vm: AppViewModel = viewModel()
                 var tab by rememberSaveable { mutableIntStateOf(0) }
                 val snackbar = remember { SnackbarHostState() }
+                val msgScope = androidx.compose.runtime.rememberCoroutineScope()
 
                 val permLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
@@ -118,7 +121,12 @@ class MainActivity : ComponentActivity() {
                             label = "tabs",
                         ) { t ->
                             when (t) {
-                                0 -> TodayScreen(vm, onOpenExpenses = { tab = 1 }, onOpenReminders = { tab = 2 })
+                                0 -> TodayScreen(
+                                    vm,
+                                    onOpenExpenses = { tab = 1 },
+                                    onOpenReminders = { tab = 2 },
+                                    onMessage = { msg -> msgScope.launch { snackbar.showSnackbar(msg) } },
+                                )
                                 1 -> ExpensesScreen(vm, snackbar)
                                 else -> RemindersScreen(vm, snackbar, onNeedPermission = askNotifications)
                             }
@@ -135,5 +143,6 @@ class MainActivity : ComponentActivity() {
         val vm = ViewModelProvider(this)[AppViewModel::class.java]
         vm.reloadReminders()
         vm.refreshWeather(force = false)
+        lifecycleScope.launch { kz.kana.pomoshnik.update.Updater.checkInBackground() }
     }
 }

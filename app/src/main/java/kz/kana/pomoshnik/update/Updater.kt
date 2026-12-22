@@ -44,7 +44,7 @@ sealed interface UpdateState {
 /** Проверяет релизы Другана на GitHub и ставит новую версию — по возможности маленьким патчем. */
 object Updater {
     private const val LATEST = "https://api.github.com/repos/Flabuis/Drugan/releases/latest"
-    private const val CHECK_EVERY_MS = 3L * 3600 * 1000
+    private const val CHECK_EVERY_MS = 15L * 60 * 1000
     private const val TAG = "Updater"
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -63,6 +63,15 @@ object Updater {
         if (_state.value !is UpdateState.Idle && _state.value !is UpdateState.UpToDate) return
         val result = check()
         if (result is UpdateState.Failed) _state.value = UpdateState.Idle
+    }
+
+    /** Проверка по свайпу: сразу, без ограничений по времени. Ошибки молча гасит. */
+    suspend fun checkNow(): UpdateState {
+        val st = _state.value
+        if (st is UpdateState.Downloading || st is UpdateState.Ready) return st
+        val r = check()
+        if (r is UpdateState.Failed) _state.value = UpdateState.Idle
+        return r
     }
 
     suspend fun check(): UpdateState {
